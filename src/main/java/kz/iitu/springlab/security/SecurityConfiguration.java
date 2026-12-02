@@ -1,11 +1,13 @@
-
 package kz.iitu.springlab.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 import org.springframework.http.HttpMethod;
 
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 
@@ -20,41 +22,61 @@ public class SecurityConfiguration {
 
     @Bean
     public SecurityFilterChain filterChain(
-            HttpSecurity http
+            HttpSecurity http,
+            Environment environment
     ) throws Exception {
 
-        http
-                .authorizeHttpRequests(auth -> auth
+        http.authorizeHttpRequests(auth -> {
 
-                        // Public pages
-                        .requestMatchers(
-                                "/",
-                                "/login",
-                                "/css/**"
-                        ).permitAll()
+            auth.requestMatchers(
+                    "/",
+                    "/login",
+                    "/css/**"
+            ).permitAll();
 
-                        // Only ADMIN can delete books
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/books/*/delete"
-                        ).hasRole("ADMIN")
+            // Temporary benchmark access
+            if (environment.acceptsProfiles(
+                    Profiles.of("perf"))) {
 
-                        // USER and ADMIN can view and add books
-                        .requestMatchers("/books/**")
-                        .authenticated()
+                auth.requestMatchers(
+                        HttpMethod.GET,
+                        "/api/slow"
+                ).permitAll();
+            }
 
-                        // Deny all other requests
-                        .anyRequest().denyAll()
-                )
+            auth.requestMatchers(
+                    HttpMethod.POST,
+                    "/books/*/delete"
+            ).hasRole("ADMIN");
 
-                .formLogin(form -> form
-                        .permitAll()
-                )
+            auth.requestMatchers("/books/**")
+                    .authenticated();
 
-                .logout(logout -> logout
-                        .logoutSuccessUrl("/?logout")
-                        .permitAll()
-                );
+            auth.requestMatchers(
+                    HttpMethod.GET,
+                    "/api/authors/**",
+                    "/api/popular-books/**",
+                    "/api/slow",
+                    "/api/csrf"
+            ).authenticated();
+
+            auth.requestMatchers(
+                    "/api/authors/**",
+                    "/api/audit/**",
+                    "/actuator/**"
+            ).hasRole("ADMIN");
+
+            auth.anyRequest().denyAll();
+        });
+
+        http.httpBasic(Customizer.withDefaults());
+
+        http.formLogin(form ->
+                form.permitAll());
+
+        http.logout(logout -> logout
+                .logoutSuccessUrl("/?logout")
+                .permitAll());
 
         return http.build();
     }
